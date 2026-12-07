@@ -97,3 +97,103 @@ def test_tensor_scalar_multiplication():
     c = a * 3
 
     assert c.tolist() == [3, 6, 9, 12]
+
+
+def test_broadcast_vector():
+
+    a = Tensor([1, 2, 3, 4], (2, 2))
+    b = Tensor([10], (1,))
+
+    c = a + b
+
+    assert c.shape == (2, 2)
+    assert c.tolist() == [11, 12, 13, 14]
+
+
+def test_broadcast_row():
+
+    a = Tensor([1, 2, 3, 4, 5, 6], (2, 3))
+    b = Tensor([10, 20, 30], (3,))
+
+    c = a + b
+
+    assert c.tolist() == [11, 22, 33, 14, 25, 36]
+
+
+def test_broadcast_column():
+
+    a = Tensor([1, 2, 3, 4, 5, 6], (2, 3))
+    b = Tensor([10, 20], (2, 1))
+
+    c = a + b
+
+    assert c.tolist() == [11, 12, 13, 24, 25, 26]
+
+
+def test_broadcast_multiplication():
+
+    a = Tensor([1, 2, 3, 4], (2, 2))
+    b = Tensor([10], (1,))
+
+    c = a * b
+
+    assert c.tolist() == [10, 20, 30, 40]
+
+
+def test_incompatible_broadcast():
+
+    a = Tensor([1, 2, 3, 4, 5, 6], (2, 3))
+    b = Tensor([1, 2], (2,))
+
+    import pytest
+
+    with pytest.raises(ValueError):
+        a + b
+
+def test_reshape():
+
+    a = Tensor([1, 2, 3, 4, 5, 6], (2, 3))
+
+    b = a.reshape((3, 2))
+
+    assert b.shape == (3, 2)
+    assert b.tolist() == [1, 2, 3, 4, 5, 6]
+
+
+def test_invalid_reshape():
+
+    import pytest
+
+    a = Tensor([1, 2, 3, 4], (2, 2))
+
+    with pytest.raises(ValueError):
+        a.reshape((3, 2))
+
+
+def test_flatten():
+
+    a = Tensor([1, 2, 3, 4, 5, 6], (2, 3))
+
+    b = a.flatten()
+
+    assert b.shape == (6,)
+    assert b.tolist() == [1, 2, 3, 4, 5, 6]
+
+
+def test_transpose():
+
+    a = Tensor([1, 2, 3, 4, 5, 6], (2, 3))
+
+    b = a.transpose()
+
+    assert b.shape == (3, 2)
+    assert b.tolist() == [1, 4, 2, 5, 3, 6]
+
+
+def test_transpose_square_matrix():
+
+    a = Tensor([1, 2, 3, 4], (2, 2))
+
+    b = a.transpose()
+
+    assert b.tolist() == [1, 3, 2, 4]

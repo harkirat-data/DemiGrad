@@ -57,3 +57,39 @@ class Tensor:
     
             other = Tensor([other] * self.size, self.shape)
             return divide(self, other)
+
+    def reshape(self,new_shape):
+         
+        new_shape = tuple(new_shape)
+
+        new_size = 1
+
+        for dimension in new_shape:
+            if not isinstance(dimension, int) or dimension <= 0:
+                  raise ValueError("Invalid shape")
+            new_size *= dimension
+
+        if new_size != self.size:
+            raise ValueError("Cannot reshape tensor: size mismatch")
+
+        return Tensor(self.tolist(), new_shape)
+
+    def flatten(self):
+
+        return Tensor(self.tolist(), (self.size,))
+
+    def transpose(self):
+        if self.ndim != 2:
+              raise ValueError("Transpose currently supports 2D tensors only ")
+
+        rows, cols = self.shape
+
+        result = []
+
+        for col in range(cols):
+              for row in range(rows):
+                   result.append(self[row,col])
+
+        return Tensor(result,(cols, rows))
+
+    
