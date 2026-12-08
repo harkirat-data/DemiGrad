@@ -1,14 +1,21 @@
 from demigrad.tensor_data import TensorData
-from demigrad.tensor_ops import (add, subtract, multiply, divide, matmul,relu,sigmoid,tanh,exp_tensor,log_tensor,softmax)
+from demigrad.tensor_ops import (add, subtract, multiply, divide, matmul,relu,sigmoid,tanh,exp_tensor,log_tensor,softmax, sum_tensor, mean_tensor)
 
 class Tensor:
 
-    def __init__(self, data, shape):
+    def __init__(self, data, shape, requires_grad = False, _children=(), _op = ""):
          self._tensor_data = TensorData(data, shape)
          self.shape = self._tensor_data.shape
          self.ndim = self._tensor_data.dims
          self.size = self._tensor_data.size
+
+         self.requires_grad = requires_grad
          self.grad = None
+
+         self._prev = set(_children)
+         self._op = _op
+
+         self._backward = lambda: None
 
     def __repr__(self):
          return (
@@ -122,3 +129,66 @@ class Tensor:
 
     def softmax(self):
         return softmax(self)
+
+    def sum(self):
+         return sum_tensor(self)
+
+    def mean(self):
+         return mean_tensor(self)
+
+    def item(self):
+         if self.size != 1:
+              raise ValueError("item() requires a Tensor with exactly one element")
+         return self._tensor_data._storage[0]
+
+    def backward(self, grad=None):
+        if not self.requires_grad:
+            raise RuntimeError("This Tensor does not require gradients")
+
+        topo = []
+        visited = set()
+
+        def build_topo(node):
+            if node not in visited:
+                visited.add(node)
+                for child in node._prev:
+                    build_topo(child)
+                topo.append(node)
+
+        build_topo(self)
+
+        for node in topo:
+            if node is not self and node._prev:
+                node.grad = None
+
+        if grad is None:
+            self.grad = Tensor([1.0] * self.size, self.shape)
+        elif isinstance(grad, Tensor):
+            if grad.shape != self.shape:
+                raise ValueError("Gradient shape must match tensor shape")
+            self.grad = grad
+        else:
+            grad_values = list(grad)
+            if len(grad_values) != self.size:
+                raise ValueError("Gradient size must match tensor size")
+            self.grad = Tensor(grad_values, self.shape)
+
+        for node in reversed(topo):
+            node._backward()
+
+    def zero_grad(self):
+        visited = set()
+        stack = [self]
+
+        while stack:
+            node = stack.pop()
+
+            if node in visited:
+                continue
+
+            visited.add(node)
+            node.grad = None
+
+            for child in node._prev:
+                stack.append(child)
+        

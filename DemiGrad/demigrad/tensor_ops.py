@@ -45,7 +45,30 @@ def broadcast_index(output_index, input_shape):
     return tuple(input_index)
 
 
-def _elementwise(a, b, operation):
+def _unbroadcast(grad_values, output_shape, input_shape):
+    result = [0.0] * (1 if not input_shape else math.prod(input_shape))
+
+    for index in product(*[range(dimension) for dimension in output_shape]):
+        input_index = broadcast_index(index, input_shape)
+
+        position = 0
+        stride = 1
+        for i in range(len(input_shape) - 1, -1, -1):
+            position += input_index[i] * stride
+            stride *= input_shape[i]
+
+        output_position = 0
+        stride = 1
+        for i in range(len(output_shape) - 1, -1, -1):
+            output_position += index[i] * stride
+            stride *= output_shape[i]
+
+        result[position] += grad_values[output_position]
+
+    return result
+
+
+def _elementwise(a, b, operation, grad_a, grad_b):
 
     from demigrad.tensor import Tensor
 
@@ -67,19 +90,72 @@ def _elementwise(a, b, operation):
 
         output_data.append(operation(value_a, value_b))
 
-    return Tensor(output_data, output_shape)
+    requires_grad = a.requires_grad or b.requires_grad
+    result = Tensor(
+        output_data,
+        output_shape,
+        requires_grad=requires_grad,
+        _children=(a, b),
+        _op="elementwise"
+    )
+
+    def _backward():
+
+        if result.grad is None:
+            return
+
+        grad_values = result.grad.tolist()
+
+        grad_a_values = [0.0] * a.size
+        grad_b_values = [0.0] * b.size
+
+        for index in product(*[range(d) for d in output_shape]):
+
+            index_a = broadcast_index(index, a.shape)
+            index_b = broadcast_index(index, b.shape)
+
+            value_a = a._tensor_data.get(index_a)
+            value_b = b._tensor_data.get(index_b)
+
+            output_position = result._tensor_data.index_to_position(index)
+
+            upstream = grad_values[output_position]
+
+            position_a = a._tensor_data.index_to_position(index_a)
+            position_b = b._tensor_data.index_to_position(index_b)
+
+            grad_a_values[position_a] += upstream * grad_a(value_a, value_b)
+            grad_b_values[position_b] += upstream * grad_b(value_a, value_b)
+
+        if a.requires_grad:
+            _accumulate_grad(
+                a,
+                grad_a_values
+            )
+
+        if b.requires_grad:
+            _accumulate_grad(
+                b,
+                grad_b_values
+            )
+
+    result._backward = _backward
+
+    return result
 
 
 def add(a, b):
-    return _elementwise(a, b, lambda x, y: x + y)
+    return _elementwise(a, b, lambda x, y: x + y, lambda x,y : 1.0 , lambda x,y : 1.0)
 
 
 def subtract(a, b):
-    return _elementwise(a, b, lambda x, y: x - y)
+    return _elementwise(a, b, lambda x, y: x - y,lambda x, y: 1.0,
+        lambda x, y: -1.0)
 
 
 def multiply(a, b):
-    return _elementwise(a, b, lambda x, y: x * y)
+    return _elementwise(a, b, lambda x, y: x * y,lambda x, y: y,
+        lambda x, y: x)
 
 
 def divide(a, b):
@@ -91,7 +167,7 @@ def divide(a, b):
 
         return x / y
 
-    return _elementwise(a, b, safe_divide)
+    return _elementwise(a, b, safe_divide, lambda x,y : 1.0/ y , lambda x,y: -x / (y **2))
 
 #matrix multiplication
 def matmul(a , b):
@@ -108,94 +184,336 @@ def matmul(a , b):
     if cols_a != rows_b:
         raise ValueError("Matrix Dimensions not matching")
 
-    result = []
+    result_data = []
 
     for i in range(rows_a):
         for j in range(cols_b):
             total = 0
             for k in range(cols_a):
                 total = total + (a[i,k] * b[k,j])
-            result.append(total)
+            result_data.append(total)
 
-    return Tensor(result, (rows_a, cols_b))
+    result = Tensor(
+        result_data,
+        (rows_a, cols_b),
+        requires_grad=a.requires_grad or b.requires_grad,
+        _children=(a, b),
+        _op="matmul"
+    )
+
+    def _backward():
+        if result.grad is None:
+            return
+
+        grad_a = [0.0] * a.size
+        grad_b = [0.0] * b.size
+
+        for i in range(rows_a):
+            for j in range(cols_b):
+                upstream = result.grad[i, j]
+
+                for k in range(cols_a):
+                    position_a = i * cols_a + k
+                    position_b = k * cols_b + j
+
+                    grad_a[position_a] += upstream * b[k, j]
+                    grad_b[position_b] += a[i, k] * upstream
+
+        if a.requires_grad:
+            _accumulate_grad(a, grad_a)
+
+        if b.requires_grad:
+            _accumulate_grad(b, grad_b)
+
+    result._backward = _backward
+
+    return result
 
 def relu(a):
     from demigrad.tensor import Tensor
 
-    result = []
+    values = a.tolist()
 
-    for value in a.tolist():
-        result.append(max(0,value))
+    result = Tensor(
+        [max(0.0, x) for x in values],
+        a.shape,
+        requires_grad=a.requires_grad,
+        _children=(a,),
+        _op="relu"
+    )
 
-    return Tensor(result, a.shape)
-    
+    def _backward():
+
+        if result.grad is None:
+            return
+
+        if a.requires_grad:
+
+            upstream = result.grad.tolist()
+
+            grad_values = [
+                g if x > 0 else 0.0
+                for x, g in zip(values, upstream)
+            ]
+
+            _accumulate_grad(a, grad_values)
+
+    result._backward = _backward
+
+    return result
+
 def sigmoid(a):
     from demigrad.tensor import Tensor
 
-    result = []
+    values = a.tolist()
 
-    for value in a.tolist():
-        if value >= 0:
-            output = 1 / (1 + math.exp(-value))
+    output = []
 
+    for x in values:
+        if x >= 0:
+            s = 1.0 / (1.0 + math.exp(-x))
         else:
-            exp_value = math.exp(value)
-            output = exp_value / (1.0 + exp_value)
+            exp_x = math.exp(x)
+            s = exp_x / (1.0 + exp_x)
 
-        result.append(output)
+        output.append(s)
 
-    return Tensor(result, a.shape)
+    result = Tensor(
+        output,
+        a.shape,
+        requires_grad=a.requires_grad,
+        _children=(a,),
+        _op="sigmoid"
+    )
+
+    def _backward():
+
+        if result.grad is None:
+            return
+
+        if a.requires_grad:
+
+            upstream = result.grad.tolist()
+
+            grad_values = [
+                g * s * (1.0 - s)
+                for s, g in zip(output, upstream)
+            ]
+
+            _accumulate_grad(a, grad_values)
+
+    result._backward = _backward
+
+    return result
 
 def tanh(a):
     from demigrad.tensor import Tensor
 
-    result =[]
+    values = a.tolist()
 
-    for value in a.tolist():
-        result.append(math.tanh(value))
+    output = [math.tanh(x) for x in values]
 
-    return Tensor(result, a.shape)
+    result = Tensor(
+        output,
+        a.shape,
+        requires_grad=a.requires_grad,
+        _children=(a,),
+        _op="tanh"
+    )
+
+    def _backward():
+
+        if result.grad is None:
+            return
+
+        if a.requires_grad:
+
+            upstream = result.grad.tolist()
+
+            grad_values = [
+                g * (1.0 - y ** 2)
+                for y, g in zip(output, upstream)
+            ]
+
+            _accumulate_grad(a, grad_values)
+
+    result._backward = _backward
+
+    return result
 
 def exp_tensor(a):
     from demigrad.tensor import Tensor
 
-    result = []
+    values = a.tolist()
+    output = [math.exp(x) for x in values]
 
-    for value in a.tolist():
-        result.append(math.exp(value))
+    result = Tensor(
+        output,
+        a.shape,
+        requires_grad=a.requires_grad,
+        _children=(a,),
+        _op="exp"
+    )
 
-    return Tensor(result, a.shape)
+    def _backward():
+        if result.grad is None:
+            return
+        if a.requires_grad:
+            upstream = result.grad.tolist()
+            gradients = [g * y for g, y in zip(upstream, output)]
+            _accumulate_grad(a, gradients)
 
+    result._backward = _backward
+    return result
+    
 def log_tensor(a):
     from demigrad.tensor import Tensor
 
-    result = []
+    values = a.tolist()
 
-    for value in a.tolist():
-        if value <= 0 :
-            raise ValueError("Log requires positive values")
-        result.append(math.log(value))
+    if any(x <= 0 for x in values):
+        raise ValueError("Log requires positive values")
 
-    return Tensor(result, a.shape)
+    output = [math.log(x) for x in values]
+
+    result = Tensor(
+        output,
+        a.shape,
+        requires_grad=a.requires_grad,
+        _children=(a,),
+        _op="log"
+    )
+
+    def _backward():
+        if result.grad is None:
+            return
+
+        if a.requires_grad:
+            upstream = result.grad.tolist()
+
+            gradients = [
+                g / x for g, x in zip(upstream, values)
+            ]
+
+            _accumulate_grad(a, gradients)
+
+    result._backward = _backward
+    return result
 
 def softmax(a):
     from demigrad.tensor import Tensor
 
     if a.ndim != 1:
-        raise ValueError("Softmax currently supports 1D tensors only")
+        raise ValueError("Softmax currently supports 1D tensors")
 
     values = a.tolist()
 
     max_value = max(values)
 
-    exponentials = [math.exp(value - max_value)
-                    for value in values]
-    total = sum(exponentials)
-
-    result = [
-        value / total
-        for value in exponentials
+    exponentials = [
+        math.exp(x - max_value) for x in values
     ]
 
-    return Tensor( result , a.shape)
+    total = sum(exponentials)
+
+    output = [
+        x / total for x in exponentials
+    ]
+
+    result = Tensor(
+        output,
+        a.shape,
+        requires_grad=a.requires_grad,
+        _children=(a,),
+        _op="softmax"
+    )
+
+    def _backward():
+        if result.grad is None:
+            return
+
+        if a.requires_grad:
+
+            upstream = result.grad.tolist()
+
+            dot_product = sum(
+                g * y for g, y in zip(upstream, output)
+            )
+
+            gradients = [
+                y * (g - dot_product)
+                for g, y in zip(upstream, output)
+            ]
+
+            _accumulate_grad(a, gradients)
+
+    result._backward = _backward
+    return result
+
+def sum_tensor(a):
+    from demigrad.tensor import Tensor
+
+    total = sum(a.tolist())
+    result = Tensor(
+        [total],
+        (),
+        requires_grad=a.requires_grad,
+        _children=(a,),
+        _op="sum"
+    )
+
+    def _backward():
+        if result.grad is None:
+            return
+        if a.requires_grad:
+            upstream = result.grad.item()
+            _accumulate_grad(a, [upstream] * a.size)
+
+    result._backward = _backward
+    return result
+
+def mean_tensor(a):
+    from demigrad.tensor import Tensor
+
+    average = sum(a.tolist()) / a.size
+
+    result = Tensor(
+        [average],
+        (),
+        requires_grad=a.requires_grad,
+        _children=(a,),
+        _op="mean"
+    )
+
+    def _backward():
+
+        if result.grad is None:
+            return
+
+        if a.requires_grad:
+            upstream = result.grad.item() / a.size
+
+            _accumulate_grad(
+                a,
+                [upstream] * a.size
+            )
+
+    result._backward = _backward
+
+    return result
+
+def _accumulate_grad(tensor, new_grad):
+    from demigrad.tensor import Tensor
+
+    if tensor.grad is None:
+        tensor.grad = Tensor(new_grad, tensor.shape)
+    else:
+        old_grad = tensor.grad.tolist()
+
+        combined = [
+            old + new
+            for old,new in zip(old_grad, new_grad)
+        ]
+        tensor.grad = Tensor(combined, tensor.shape)
+
 
