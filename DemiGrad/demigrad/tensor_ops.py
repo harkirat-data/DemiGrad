@@ -1,4 +1,5 @@
 from itertools import product
+import math
 
 def broadcast_shape(shape_a, shape_b):
 
@@ -91,3 +92,110 @@ def divide(a, b):
         return x / y
 
     return _elementwise(a, b, safe_divide)
+
+#matrix multiplication
+def matmul(a , b):
+
+    from demigrad.tensor import Tensor
+    
+    #only support 2d matrices for now
+    if a.ndim !=2 or b.ndim != 2:
+        raise ValueError("matmul currently supports 2D tensors only!")
+
+    rows_a, cols_a = a.shape
+    rows_b, cols_b = b.shape
+
+    if cols_a != rows_b:
+        raise ValueError("Matrix Dimensions not matching")
+
+    result = []
+
+    for i in range(rows_a):
+        for j in range(cols_b):
+            total = 0
+            for k in range(cols_a):
+                total = total + (a[i,k] * b[k,j])
+            result.append(total)
+
+    return Tensor(result, (rows_a, cols_b))
+
+def relu(a):
+    from demigrad.tensor import Tensor
+
+    result = []
+
+    for value in a.tolist():
+        result.append(max(0,value))
+
+    return Tensor(result, a.shape)
+    
+def sigmoid(a):
+    from demigrad.tensor import Tensor
+
+    result = []
+
+    for value in a.tolist():
+        if value >= 0:
+            output = 1 / (1 + math.exp(-value))
+
+        else:
+            exp_value = math.exp(value)
+            output = exp_value / (1.0 + exp_value)
+
+        result.append(output)
+
+    return Tensor(result, a.shape)
+
+def tanh(a):
+    from demigrad.tensor import Tensor
+
+    result =[]
+
+    for value in a.tolist():
+        result.append(math.tanh(value))
+
+    return Tensor(result, a.shape)
+
+def exp_tensor(a):
+    from demigrad.tensor import Tensor
+
+    result = []
+
+    for value in a.tolist():
+        result.append(math.exp(value))
+
+    return Tensor(result, a.shape)
+
+def log_tensor(a):
+    from demigrad.tensor import Tensor
+
+    result = []
+
+    for value in a.tolist():
+        if value <= 0 :
+            raise ValueError("Log requires positive values")
+        result.append(math.log(value))
+
+    return Tensor(result, a.shape)
+
+def softmax(a):
+    from demigrad.tensor import Tensor
+
+    if a.ndim != 1:
+        raise ValueError("Softmax currently supports 1D tensors only")
+
+    values = a.tolist()
+
+    max_value = max(values)
+
+    exponentials = [math.exp(value - max_value)
+                    for value in values]
+    total = sum(exponentials)
+
+    result = [
+        value / total
+        for value in exponentials
+    ]
+
+    return Tensor( result , a.shape)
+

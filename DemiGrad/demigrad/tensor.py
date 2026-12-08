@@ -1,5 +1,5 @@
 from demigrad.tensor_data import TensorData
-from demigrad.tensor_ops import add, subtract, multiply, divide
+from demigrad.tensor_ops import (add, subtract, multiply, divide, matmul,relu,sigmoid,tanh,exp_tensor,log_tensor,softmax)
 
 class Tensor:
 
@@ -92,4 +92,33 @@ class Tensor:
 
         return Tensor(result,(cols, rows))
 
-    
+    def matmul(self, other):
+        if not isinstance(other, Tensor):
+            raise TypeError("Matrix multiplication requires a tensor")
+        return matmul(self, other)
+
+    def __matmul__(self, other):
+        return self.matmul(other)
+
+    def relu(self):
+        return relu(self)
+
+
+    def sigmoid(self):
+        return sigmoid(self)
+
+
+    def tanh(self):
+        return tanh(self)
+
+
+    def exp(self):
+        return exp_tensor(self)
+
+
+    def log(self):
+        return log_tensor(self)
+
+
+    def softmax(self):
+        return softmax(self)

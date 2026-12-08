@@ -197,3 +197,119 @@ def test_transpose_square_matrix():
     b = a.transpose()
 
     assert b.tolist() == [1, 3, 2, 4]
+
+def test_matrix_multiplication():
+
+    a = Tensor(
+        [1, 2, 3, 4],
+        (2, 2)
+    )
+
+    b = Tensor(
+        [5, 6, 7, 8],
+        (2, 2)
+    )
+
+    c = a @ b
+
+    assert c.shape == (2, 2)
+
+    assert c.tolist() == [
+        19.0,
+        22.0,
+        43.0,
+        50.0
+    ]
+
+
+def test_matrix_multiplication_non_square():
+
+    a = Tensor(
+        [1, 2, 3, 4, 5, 6],
+        (2, 3)
+    )
+
+    b = Tensor(
+        [7, 8, 9, 10, 11, 12],
+        (3, 2)
+    )
+
+    c = a @ b
+
+    assert c.shape == (2, 2)
+
+    assert c.tolist() == [
+        58.0,
+        64.0,
+        139.0,
+        154.0
+    ]
+
+
+def test_invalid_matrix_multiplication():
+
+    import pytest
+
+    a = Tensor([1, 2, 3, 4, 5, 6], (2, 3))
+    b = Tensor([1, 2, 3, 4], (2, 2))
+
+    with pytest.raises(ValueError):
+        a @ b
+
+def test_tensor_relu():
+
+    a = Tensor([-2, -1, 0, 1, 2], (5,))
+
+    b = a.relu()
+
+    assert b.tolist() == [0, 0, 0, 1, 2]
+
+
+def test_tensor_sigmoid():
+
+    a = Tensor([0], (1,))
+
+    b = a.sigmoid()
+
+    assert abs(b.tolist()[0] - 0.5) < 1e-6
+
+
+def test_tensor_tanh():
+
+    a = Tensor([0], (1,))
+
+    b = a.tanh()
+
+    assert abs(b.tolist()[0]) < 1e-6
+
+
+def test_tensor_exp():
+
+    a = Tensor([0, 1], (2,))
+
+    b = a.exp()
+
+    assert abs(b.tolist()[0] - 1.0) < 1e-6
+    assert abs(b.tolist()[1] - 2.718281828) < 1e-6
+
+
+def test_tensor_log():
+
+    a = Tensor([1, 2.718281828], (2,))
+
+    b = a.log()
+
+    assert abs(b.tolist()[0]) < 1e-6
+    assert abs(b.tolist()[1] - 1.0) < 1e-6
+
+
+def test_tensor_softmax():
+
+    a = Tensor([2, 1, 0], (3,))
+
+    b = a.softmax()
+
+    values = b.tolist()
+
+    assert abs(sum(values) - 1.0) < 1e-6
+    assert values[0] > values[1] > values[2]
