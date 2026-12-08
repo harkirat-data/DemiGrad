@@ -235,3 +235,59 @@ def test_softmax_backward():
 
     for gradient in x.grad.tolist():
         assert abs(gradient) < 1e-6
+
+def test_reshape_backward():
+
+    x = Tensor(
+        [1.0, 2.0, 3.0, 4.0],
+        (2, 2),
+        requires_grad=True
+    )
+
+    y = x.reshape((4,))
+
+    loss = y.sum()
+    loss.backward()
+
+    assert x.grad.tolist() == [1.0, 1.0, 1.0, 1.0]
+
+
+def test_flatten_backward():
+
+    x = Tensor(
+        [1.0, 2.0, 3.0, 4.0],
+        (2, 2),
+        requires_grad=True
+    )
+
+    loss = x.flatten().sum()
+    loss.backward()
+
+    assert x.grad.tolist() == [1.0, 1.0, 1.0, 1.0]
+
+
+def test_transpose_backward():
+
+    x = Tensor(
+        [1.0, 2.0, 3.0, 4.0],
+        (2, 2),
+        requires_grad=True
+    )
+
+    loss = x.transpose().sum()
+    loss.backward()
+
+    assert x.grad.tolist() == [1.0, 1.0, 1.0, 1.0]
+
+
+def test_transpose_backward_preserves_index_mapping():
+    x = Tensor(
+        [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        (2, 3),
+        requires_grad=True
+    )
+
+    transposed = x.transpose()
+    transposed.backward(grad=[1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+
+    assert x.grad.tolist() == [1.0, 3.0, 5.0, 2.0, 4.0, 6.0]

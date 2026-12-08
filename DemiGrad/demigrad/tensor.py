@@ -66,6 +66,8 @@ class Tensor:
             return divide(self, other)
 
     def reshape(self,new_shape):
+
+        from demigrad.tensor_ops import _accumulate_grad
          
         new_shape = tuple(new_shape)
 
@@ -79,25 +81,61 @@ class Tensor:
         if new_size != self.size:
             raise ValueError("Cannot reshape tensor: size mismatch")
 
-        return Tensor(self.tolist(), new_shape)
+        result = Tensor(self.tolist(), new_shape, requires_grad= self.requires_grad, _children = (self,), _op = "reshape")
+
+        def _backward():
+            if result.grad is None:
+                return
+
+            if self.requires_grad:
+                _accumulate_grad(self, result.grad.tolist())
+
+        result._backward = _backward
+
+        return result
 
     def flatten(self):
 
-        return Tensor(self.tolist(), (self.size,))
+        return self.reshape((self.size,))
 
     def transpose(self):
+        from demigrad.tensor_ops import _accumulate_grad
+
         if self.ndim != 2:
               raise ValueError("Transpose currently supports 2D tensors only ")
 
         rows, cols = self.shape
 
-        result = []
+        result_data = []
 
         for col in range(cols):
               for row in range(rows):
-                   result.append(self[row,col])
+                   result_data.append(self[row,col])
 
-        return Tensor(result,(cols, rows))
+        result = Tensor(
+            result_data,
+            (cols, rows),
+            requires_grad=self.requires_grad,
+            _children=(self,),
+            _op="transpose"
+        )
+        
+        def _backward():
+            if result.grad is None:
+                return
+
+            if self.requires_grad:
+
+                gradients = []
+
+                for row in range(rows):
+                    for col in range(cols):
+                        gradients.append(result.grad[col, row])
+
+                _accumulate_grad(self, gradients)
+
+        result._backward = _backward
+        return result
 
     def matmul(self, other):
         if not isinstance(other, Tensor):
