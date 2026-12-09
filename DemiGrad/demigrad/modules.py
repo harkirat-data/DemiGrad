@@ -12,18 +12,27 @@ class Parameter(Tensor):
 class Module:
     def parameters(self):
         params = []
+        seen = set()
+
+        def collect(item):
+            if isinstance(item, Parameter):
+                if id(item) not in seen:
+                    seen.add(id(item))
+                    params.append(item)
+            elif isinstance(item, Module):
+                for param in item.parameters():
+                    if id(param) not in seen:
+                        seen.add(id(param))
+                        params.append(param)
+            elif isinstance(item, (list, tuple)):
+                for sub_item in item:
+                    collect(sub_item)
+            elif isinstance(item, dict):
+                for sub_item in item.values():
+                    collect(sub_item)
 
         for value in self.__dict__.values():
-            if isinstance(value, Parameter):
-                params.append(value)
-            elif isinstance(value, Module):
-                params.extend(value.parameters())
-            elif isinstance(value, (list, tuple)):
-                for item in value:
-                    if isinstance(item, Parameter):
-                        params.append(item)
-                    elif isinstance(item, Module):
-                        params.extend(item.parameters())
+            collect(value)
 
         return params
 
@@ -31,10 +40,10 @@ class Module:
         for parameter in self.parameters():
             parameter.grad = None
 
-    def __call__(self, x):
-        return self.forward(x)
+    def __call__(self, *args, **kwargs):
+        return self.forward(*args, **kwargs)
 
-    def forward(self, x):
+    def forward(self, *args, **kwargs):
         raise NotImplementedError
 
 
@@ -61,3 +70,30 @@ class Linear(Module):
             raise ValueError("Input must be a 2D tensor with the configured feature size")
 
         return (x @ self.weight) + self.bias
+
+
+class Sequential(Module):
+    def __init__(self, *layers):
+        if len(layers) == 1 and isinstance(layers[0], (list, tuple)):
+            layers = layers[0]
+        self.layers = list(layers)
+
+    def forward(self, x):
+        for layer in self.layers:
+            x = layer(x)
+        return x
+
+
+class ReLU(Module):
+    def forward(self, x):
+        return x.relu()
+
+
+class Sigmoid(Module):
+    def forward(self, x):
+        return x.sigmoid()
+
+
+class Tanh(Module):
+    def forward(self, x):
+        return x.tanh()

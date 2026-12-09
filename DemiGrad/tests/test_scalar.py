@@ -176,3 +176,12 @@ def test_numerical_gradient():
     analytical_grad = 2 * x
 
     assert abs(numerical_grad - analytical_grad) < 1e-5
+
+
+def test_relu_chain_backward():
+    x = Scalar(3)
+    y = x.relu() * 4
+
+    y.backward()
+
+    assert x.grad == 4.0

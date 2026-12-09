@@ -17,7 +17,7 @@ class TensorData:
         self.size = 1
 
         for dim in self.shape:
-            if not isinstance(dim, int) or dim <= 0:
+            if isinstance(dim, bool) or not isinstance(dim, int) or dim <= 0:
                 raise ValueError("Dimensions must be positive integers")
             self.size *= dim
 

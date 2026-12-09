@@ -124,8 +124,10 @@ def _elementwise(a, b, operation, grad_a, grad_b):
             position_a = a._tensor_data.index_to_position(index_a)
             position_b = b._tensor_data.index_to_position(index_b)
 
-            grad_a_values[position_a] += upstream * grad_a(value_a, value_b)
-            grad_b_values[position_b] += upstream * grad_b(value_a, value_b)
+            if a.requires_grad:
+                grad_a_values[position_a] += upstream * grad_a(value_a, value_b)
+            if b.requires_grad:
+                grad_b_values[position_b] += upstream * grad_b(value_a, value_b)
 
         if a.requires_grad:
             _accumulate_grad(
@@ -403,22 +405,21 @@ def log_tensor(a):
 def softmax(a):
     from demigrad.tensor import Tensor
 
-    if a.ndim != 1:
-        raise ValueError("Softmax currently supports 1D tensors")
+    if a.ndim not in (1, 2):
+        raise ValueError("Softmax currently supports 1D and 2D tensors")
 
+    rows = 1 if a.ndim == 1 else a.shape[0]
+    cols = a.shape[-1]
     values = a.tolist()
+    output = []
 
-    max_value = max(values)
-
-    exponentials = [
-        math.exp(x - max_value) for x in values
-    ]
-
-    total = sum(exponentials)
-
-    output = [
-        x / total for x in exponentials
-    ]
+    for row in range(rows):
+        start = row * cols
+        row_values = values[start : start + cols]
+        max_value = max(row_values)
+        exponentials = [math.exp(x - max_value) for x in row_values]
+        total = sum(exponentials)
+        output.extend(x / total for x in exponentials)
 
     result = Tensor(
         output,
@@ -431,20 +432,18 @@ def softmax(a):
     def _backward():
         if result.grad is None:
             return
-
         if a.requires_grad:
-
             upstream = result.grad.tolist()
-
-            dot_product = sum(
-                g * y for g, y in zip(upstream, output)
-            )
-
-            gradients = [
-                y * (g - dot_product)
-                for g, y in zip(upstream, output)
-            ]
-
+            gradients = []
+            for row in range(rows):
+                start = row * cols
+                row_output = output[start : start + cols]
+                row_upstream = upstream[start : start + cols]
+                dot_product = sum(g * y for g, y in zip(row_upstream, row_output))
+                gradients.extend(
+                    y * (g - dot_product)
+                    for g, y in zip(row_upstream, row_output)
+                )
             _accumulate_grad(a, gradients)
 
     result._backward = _backward
@@ -500,6 +499,42 @@ def mean_tensor(a):
 
     result._backward = _backward
 
+    return result
+
+def pow_tensor(a, power):
+    from demigrad.tensor import Tensor
+
+    if isinstance(power, bool) or not isinstance(power, (int, float)):
+        raise TypeError("Power must be an int or float")
+
+    values = a.tolist()
+    output = [x ** power for x in values]
+
+    result = Tensor(
+        output,
+        a.shape,
+        requires_grad=a.requires_grad,
+        _children=(a,),
+        _op=f"**{power}"
+    )
+
+    def _backward():
+        if result.grad is None:
+            return
+        if a.requires_grad:
+            upstream = result.grad.tolist()
+            if power == 0:
+                gradients = [0.0 for _ in values]
+            elif power == 1:
+                gradients = list(upstream)
+            else:
+                gradients = [
+                    g * power * (x ** (power - 1))
+                    for x, g in zip(values, upstream)
+                ]
+            _accumulate_grad(a, gradients)
+
+    result._backward = _backward
     return result
 
 def _accumulate_grad(tensor, new_grad):

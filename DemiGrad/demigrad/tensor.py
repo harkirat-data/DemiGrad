@@ -1,5 +1,20 @@
 from demigrad.tensor_data import TensorData
-from demigrad.tensor_ops import (add, subtract, multiply, divide, matmul,relu,sigmoid,tanh,exp_tensor,log_tensor,softmax, sum_tensor, mean_tensor)
+from demigrad.tensor_ops import (
+    add,
+    subtract,
+    multiply,
+    divide,
+    matmul,
+    relu,
+    sigmoid,
+    tanh,
+    exp_tensor,
+    log_tensor,
+    softmax,
+    sum_tensor,
+    mean_tensor,
+    pow_tensor,
+)
 
 class Tensor:
 
@@ -65,6 +80,32 @@ class Tensor:
             other = Tensor([other] * self.size, self.shape)
             return divide(self, other)
 
+    def __neg__(self):
+        return self * -1.0
+
+    def __radd__(self, other):
+        return self + other
+
+    def __rsub__(self, other):
+        if isinstance(other, Tensor):
+            return subtract(other, self)
+
+        other = Tensor([other] * self.size, self.shape)
+        return subtract(other, self)
+
+    def __rmul__(self, other):
+        return self * other
+
+    def __rtruediv__(self, other):
+        if isinstance(other, Tensor):
+            return divide(other, self)
+
+        other = Tensor([other] * self.size, self.shape)
+        return divide(other, self)
+
+    def __pow__(self, power):
+        return pow_tensor(self, power)
+
     def reshape(self,new_shape):
 
         from demigrad.tensor_ops import _accumulate_grad
@@ -74,7 +115,7 @@ class Tensor:
         new_size = 1
 
         for dimension in new_shape:
-            if not isinstance(dimension, int) or dimension <= 0:
+            if isinstance(dimension, bool) or not isinstance(dimension, int) or dimension <= 0:
                   raise ValueError("Invalid shape")
             new_size *= dimension
 

@@ -291,3 +291,49 @@ def test_transpose_backward_preserves_index_mapping():
     transposed.backward(grad=[1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
 
     assert x.grad.tolist() == [1.0, 3.0, 5.0, 2.0, 4.0, 6.0]
+
+
+def test_neg_and_reverse_operators_backward():
+    x = Tensor([2.0, 4.0], (2,), requires_grad=True)
+
+    loss = (10.0 - x).sum() + (12.0 / x).sum() + (-x).sum() + (3.0 * x).sum()
+    loss.backward()
+
+    # d/dx (10 - x + 12/x - x + 3x) = -1 - 12/x^2 - 1 + 3 = 1 - 12/x^2
+    expected = [1.0 - 12.0 / 4.0, 1.0 - 12.0 / 16.0]
+    for actual, target in zip(x.grad.tolist(), expected):
+        assert abs(actual - target) < 1e-6
+
+
+def test_pow_backward_and_numerical_check():
+    values = [2.0, -3.0, 4.0]
+    x = Tensor(values, (3,), requires_grad=True)
+
+    loss = ((x ** 3) + (x ** 0)).sum()
+    loss.backward()
+
+    analytical = x.grad.tolist()
+    numerical = numerical_gradient(
+        lambda v: sum(val ** 3 + 1.0 for val in v),
+        values,
+    )
+
+    for actual, expected in zip(analytical, numerical):
+        assert abs(actual - expected) < 1e-4
+
+
+def test_softmax_2d_backward_matches_numerical_gradient():
+    values = [1.0, 2.0, 0.5, -1.0, 0.0, 1.5]
+    x = Tensor(values, (2, 3), requires_grad=True)
+    weights = Tensor([1.0, 2.0, 3.0, 0.5, -1.0, 2.0], (2, 3))
+
+    loss = (x.softmax() * weights).sum()
+    loss.backward()
+    analytical = x.grad.tolist()
+
+    numerical = numerical_gradient(
+        lambda v: (Tensor(v, (2, 3)).softmax() * weights).sum().item(),
+        values,
+    )
+    for actual, expected in zip(analytical, numerical):
+        assert abs(actual - expected) < 1e-5

@@ -140,7 +140,7 @@ class Scalar:
         def _backward():
             self.grad += (
                 1.0 if self.data > 0 else 0.0
-            )
+            ) * result.grad
         result._backward = _backward
         return result
 

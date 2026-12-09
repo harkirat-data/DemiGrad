@@ -313,3 +313,15 @@ def test_tensor_softmax():
 
     assert abs(sum(values) - 1.0) < 1e-6
     assert values[0] > values[1] > values[2]
+
+
+def test_tensor_softmax_2d():
+    a = Tensor([2.0, 1.0, 0.0, 0.0, 1.0, 2.0], (2, 3))
+    b = a.softmax()
+
+    assert b.shape == (2, 3)
+    values = b.tolist()
+    assert abs(sum(values[:3]) - 1.0) < 1e-6
+    assert abs(sum(values[3:]) - 1.0) < 1e-6
+    assert values[0] > values[1] > values[2]
+    assert values[5] > values[4] > values[3]
