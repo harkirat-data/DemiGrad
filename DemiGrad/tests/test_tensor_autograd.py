@@ -1,5 +1,6 @@
 import math
 
+from demigrad.grad_check import check_gradients
 from demigrad.tensor import Tensor
 from tests.gradient_check import numerical_gradient
 
@@ -337,3 +338,31 @@ def test_softmax_2d_backward_matches_numerical_gradient():
     )
     for actual, expected in zip(analytical, numerical):
         assert abs(actual - expected) < 1e-5
+
+
+def test_abs_sqrt_clamp_and_slice_backward():
+    x = Tensor([-2.5, 1.5, 4.0], (3,))
+    assert check_gradients(lambda t: t.abs().sum(), x)
+
+    pos = Tensor([1.0, 4.0, 9.0], (3,))
+    assert check_gradients(lambda t: t.sqrt().sum(), pos)
+
+    clamped_input = Tensor([-2.0, 0.5, 3.0], (3,))
+    assert check_gradients(
+        lambda t: t.clamp(min_val=-1.0, max_val=2.0).sum(),
+        clamped_input,
+    )
+
+    mat = Tensor([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], (2, 3))
+    assert check_gradients(lambda t: (t[:, 1:] * 2.0).sum(), mat)
+
+
+def test_broadcasting_0d_scalar_tensor_backward():
+    a = Tensor([3.0], (), requires_grad=True)
+    b = Tensor([1.0, 2.0, 4.0], (3,), requires_grad=True)
+
+    loss = (a * b).sum()
+    loss.backward()
+
+    assert a.grad.item() == 7.0
+    assert b.grad.tolist() == [3.0, 3.0, 3.0]

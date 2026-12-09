@@ -1,4 +1,5 @@
-from demigrad.tensor import Tensor
+from demigrad.tensor import Tensor, full, ones, zeros
+from demigrad.tensor_ops import no_grad
 
 
 def test_tensor_creation():
@@ -325,3 +326,73 @@ def test_tensor_softmax_2d():
     assert abs(sum(values[3:]) - 1.0) < 1e-6
     assert values[0] > values[1] > values[2]
     assert values[5] > values[4] > values[3]
+
+
+def test_improved_indexing_and_slicing():
+    a = Tensor([1, 2, 3, 4, 5, 6], (2, 3))
+
+    # Negative indexing
+    assert a[-1, -1] == 6
+    assert a[-2, 1] == 2
+
+    # Partial indexing and slicing
+    row1 = a[1]
+    assert row1.shape == (3,)
+    assert row1.tolist() == [4, 5, 6]
+
+    col1 = a[:, 1]
+    assert col1.shape == (2,)
+    assert col1.tolist() == [2, 5]
+
+    sub = a[0:2, 1:]
+    assert sub.shape == (2, 2)
+    assert sub.tolist() == [2, 3, 5, 6]
+
+    # Slice assignment
+    a[0, :] = [10, 20, 30]
+    assert a[0].tolist() == [10, 20, 30]
+
+
+def test_tensor_creation_helpers_and_reshape_infer():
+    z = zeros((2, 3))
+    o = ones((2, 2))
+    f = full((1, 3), 7.5)
+    assert z.tolist() == [0.0] * 6
+    assert o.tolist() == [1.0] * 4
+    assert f.tolist() == [7.5, 7.5, 7.5]
+
+    r = z.reshape((-1, 2))
+    assert r.shape == (3, 2)
+    assert r.T.shape == (2, 3)
+
+
+def test_additional_tensor_ops_and_no_grad():
+    a = Tensor([-4.0, 0.0, 9.0], (3,))
+    assert a.abs().tolist() == [4.0, 0.0, 9.0]
+    assert a.clamp(min_val=-1.0, max_val=5.0).tolist() == [-1.0, 0.0, 5.0]
+
+    b = Tensor([4.0, 9.0], (2,))
+    assert b.sqrt().tolist() == [2.0, 3.0]
+
+    x = Tensor([2.0, 3.0], (2,), requires_grad=True)
+    with no_grad():
+        y = (x * 2.0).sum()
+    assert y.requires_grad is False
+    assert y._prev == set()
+
+
+def test_tensor_error_handling_edge_cases():
+    import pytest
+
+    a = Tensor([1.0, 2.0, 3.0, 4.0], (2, 2))
+
+    with pytest.raises(TypeError):
+        _ = a + "invalid"
+    with pytest.raises(IndexError):
+        _ = a[0, 0, 0]
+    with pytest.raises(ValueError):
+        _ = a.reshape((-1, -1))
+    with pytest.raises(ValueError):
+        _ = Tensor([-1.0], (1,)).sqrt()
+    with pytest.raises(ValueError):
+        _ = a.clamp(min_val=5.0, max_val=1.0)

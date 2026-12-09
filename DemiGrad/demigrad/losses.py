@@ -2,7 +2,7 @@ import math
 
 from demigrad.modules import Module
 from demigrad.tensor import Tensor
-from demigrad.tensor_ops import _accumulate_grad
+from demigrad.tensor_ops import _accumulate_grad, is_grad_enabled
 
 
 def _validate_matching_tensors(predictions, targets):
@@ -39,11 +39,14 @@ def bce_loss(predictions, targets, eps=1e-12):
         clamped_preds.append(p_safe)
         total_loss += -(y * math.log(p_safe) + (1.0 - y) * math.log(1.0 - p_safe))
 
+    requires_grad = is_grad_enabled() and (
+        predictions.requires_grad or targets.requires_grad
+    )
     result = Tensor(
         [total_loss / n],
         (),
-        requires_grad=predictions.requires_grad or targets.requires_grad,
-        _children=(predictions, targets),
+        requires_grad=requires_grad,
+        _children=(predictions, targets) if requires_grad else (),
         _op="bce_loss",
     )
 
@@ -158,11 +161,12 @@ def cross_entropy_loss(logits, targets):
         row_loss = -sum(t * lp for t, lp in zip(target_rows[row], row_log_probs))
         total_loss += row_loss
 
+    requires_grad = is_grad_enabled() and logits.requires_grad
     result = Tensor(
         [total_loss / rows],
         (),
-        requires_grad=logits.requires_grad,
-        _children=(logits,),
+        requires_grad=requires_grad,
+        _children=(logits,) if requires_grad else (),
         _op="cross_entropy_loss",
     )
 

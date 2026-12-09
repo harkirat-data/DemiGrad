@@ -1,19 +1,3 @@
-def numerical_gradient(function, values, h = 1e-5):
-    gradients = []
+from demigrad.grad_check import check_gradients, numerical_gradient
 
-    for i in range(len(values)):
-
-        positive = values.copy()
-        negative = values.copy()
-
-        positive[i] += h
-        negative[i] -= h
-
-        f_positive = function(positive)
-        f_negative = function(negative)
-
-        gradient = (f_positive - f_negative)/ (2*h)
-
-        gradients.append(gradient)
-
-    return gradients
+__all__ = ["numerical_gradient", "check_gradients"]

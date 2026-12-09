@@ -1,20 +1,68 @@
+from itertools import product
+
 from demigrad.tensor_data import TensorData
 from demigrad.tensor_ops import (
+    _accumulate_grad,
+    abs_tensor,
     add,
-    subtract,
-    multiply,
+    clamp_tensor,
     divide,
+    exp_tensor,
+    is_grad_enabled,
+    log_tensor,
     matmul,
+    mean_tensor,
+    multiply,
+    pow_tensor,
     relu,
     sigmoid,
-    tanh,
-    exp_tensor,
-    log_tensor,
     softmax,
+    sqrt_tensor,
+    subtract,
     sum_tensor,
-    mean_tensor,
-    pow_tensor,
+    tanh,
 )
+
+
+def _scalar_to_tensor(value, shape):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"Unsupported operand type: {type(value).__name__}")
+    size = 1
+    for dim in shape:
+        size *= dim
+    return Tensor([value] * size, shape)
+
+
+def zeros(shape, requires_grad=False):
+    """Create a Tensor filled with 0.0."""
+    size = 1
+    for dim in shape:
+        if isinstance(dim, bool) or not isinstance(dim, int) or dim <= 0:
+            raise ValueError("Dimensions must be positive integers")
+        size *= dim
+    return Tensor([0.0] * size, shape, requires_grad=requires_grad)
+
+
+def ones(shape, requires_grad=False):
+    """Create a Tensor filled with 1.0."""
+    size = 1
+    for dim in shape:
+        if isinstance(dim, bool) or not isinstance(dim, int) or dim <= 0:
+            raise ValueError("Dimensions must be positive integers")
+        size *= dim
+    return Tensor([1.0] * size, shape, requires_grad=requires_grad)
+
+
+def full(shape, value, requires_grad=False):
+    """Create a Tensor filled with a constant numeric value."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError("Fill value must be an int or float")
+    size = 1
+    for dim in shape:
+        if isinstance(dim, bool) or not isinstance(dim, int) or dim <= 0:
+            raise ValueError("Dimensions must be positive integers")
+        size *= dim
+    return Tensor([value] * size, shape, requires_grad=requires_grad)
 
 class Tensor:
 
@@ -38,15 +86,102 @@ class Tensor:
              f"data={self._tensor_data._storage})"
          )
     
-    def __getitem__(self, index):
-         if not isinstance(index, tuple):
-             index = (index,)
-         return self._tensor_data.get(index)
+    def _normalize_int_index(self, idx, dim):
+        if idx < 0:
+            idx += self.shape[dim]
+        if idx < 0 or idx >= self.shape[dim]:
+            raise IndexError(
+                f"Index {idx} out of bounds for dimension {dim} with size {self.shape[dim]}"
+            )
+        return idx
 
-    def __setitem__(self, index, value):
+    def _resolve_slice(self, index):
         if not isinstance(index, tuple):
             index = (index,)
-        self._tensor_data.set(index, value)
+
+        if len(index) > self.ndim:
+            raise IndexError(
+                f"Too many indices ({len(index)}) for {self.ndim}D tensor"
+            )
+
+        is_full_scalar_index = len(index) == self.ndim and all(
+            isinstance(item, int) and not isinstance(item, bool) for item in index
+        )
+        if is_full_scalar_index:
+            norm = tuple(self._normalize_int_index(item, d) for d, item in enumerate(index))
+            return True, norm, ()
+
+        padded = index + (slice(None),) * (self.ndim - len(index))
+        per_dim_indices = []
+        out_shape = []
+
+        for dim, item in enumerate(padded):
+            if isinstance(item, int) and not isinstance(item, bool):
+                per_dim_indices.append([self._normalize_int_index(item, dim)])
+            elif isinstance(item, slice):
+                indices = list(range(*item.indices(self.shape[dim])))
+                if not indices:
+                    raise ValueError("Empty slices are not supported by Tensor")
+                per_dim_indices.append(indices)
+                out_shape.append(len(indices))
+            else:
+                raise TypeError(f"Invalid tensor index type: {type(item).__name__}")
+
+        positions = [
+            self._tensor_data.index_to_position(coord)
+            for coord in product(*per_dim_indices)
+        ]
+        return False, positions, tuple(out_shape)
+
+    def __getitem__(self, index):
+        is_scalar, target, out_shape = self._resolve_slice(index)
+        if is_scalar:
+            return self._tensor_data.get(target)
+
+        out_data = [self._tensor_data._storage[pos] for pos in target]
+        requires_grad = is_grad_enabled() and self.requires_grad
+        result = Tensor(
+            out_data,
+            out_shape,
+            requires_grad=requires_grad,
+            _children=(self,) if requires_grad else (),
+            _op="slice",
+        )
+
+        def _backward():
+            if result.grad is None:
+                return
+            if self.requires_grad:
+                grad_self = [0.0] * self.size
+                for pos, grad_val in zip(target, result.grad.tolist()):
+                    grad_self[pos] += grad_val
+                _accumulate_grad(self, grad_self)
+
+        result._backward = _backward
+        return result
+
+    def __setitem__(self, index, value):
+        is_scalar, target, _ = self._resolve_slice(index)
+        if is_scalar:
+            self._tensor_data.set(target, value)
+            return
+
+        if isinstance(value, Tensor):
+            values = value.tolist()
+        elif isinstance(value, (list, tuple)):
+            values = list(value)
+        elif isinstance(value, (int, float)) and not isinstance(value, bool):
+            values = [value] * len(target)
+        else:
+            raise TypeError(f"Invalid assignment value type: {type(value).__name__}")
+
+        if len(values) != len(target):
+            raise ValueError(
+                f"Cannot assign {len(values)} values to slice of size {len(target)}"
+            )
+
+        for pos, val in zip(target, values):
+            self._tensor_data._storage[pos] = val
 
     def tolist(self):
         return self._tensor_data._storage.copy()
@@ -56,29 +191,25 @@ class Tensor:
         if isinstance(other,Tensor):
             return add(self, other)
 
-        other = Tensor([other] * self.size, self.shape)
-        return add(self, other)
+        return add(self, _scalar_to_tensor(other, self.shape))
 
     def __sub__(self,other):
             if isinstance(other,Tensor):
                 return subtract(self, other)
     
-            other = Tensor([other] * self.size, self.shape)
-            return subtract(self, other)
+            return subtract(self, _scalar_to_tensor(other, self.shape))
 
     def __mul__(self,other):
             if isinstance(other,Tensor):
                 return multiply(self, other)
     
-            other = Tensor([other] * self.size, self.shape)
-            return multiply(self, other)
+            return multiply(self, _scalar_to_tensor(other, self.shape))
 
     def __truediv__(self,other):
             if isinstance(other,Tensor):
                 return divide(self, other)
     
-            other = Tensor([other] * self.size, self.shape)
-            return divide(self, other)
+            return divide(self, _scalar_to_tensor(other, self.shape))
 
     def __neg__(self):
         return self * -1.0
@@ -90,8 +221,7 @@ class Tensor:
         if isinstance(other, Tensor):
             return subtract(other, self)
 
-        other = Tensor([other] * self.size, self.shape)
-        return subtract(other, self)
+        return subtract(_scalar_to_tensor(other, self.shape), self)
 
     def __rmul__(self, other):
         return self * other
@@ -100,29 +230,50 @@ class Tensor:
         if isinstance(other, Tensor):
             return divide(other, self)
 
-        other = Tensor([other] * self.size, self.shape)
-        return divide(other, self)
+        return divide(_scalar_to_tensor(other, self.shape), self)
 
     def __pow__(self, power):
         return pow_tensor(self, power)
 
-    def reshape(self,new_shape):
+    def reshape(self, *new_shape):
+        if len(new_shape) == 1 and isinstance(new_shape[0], (tuple, list)):
+            new_shape = tuple(new_shape[0])
+        else:
+            new_shape = tuple(new_shape)
 
-        from demigrad.tensor_ops import _accumulate_grad
-         
-        new_shape = tuple(new_shape)
+        known_product = 1
+        infer_index = None
 
-        new_size = 1
+        for idx, dimension in enumerate(new_shape):
+            if isinstance(dimension, bool) or not isinstance(dimension, int):
+                raise ValueError("Invalid shape")
+            if dimension == -1:
+                if infer_index is not None:
+                    raise ValueError("Only one dimension can be -1 in reshape")
+                infer_index = idx
+            elif dimension <= 0:
+                raise ValueError("Invalid shape")
+            else:
+                known_product *= dimension
 
-        for dimension in new_shape:
-            if isinstance(dimension, bool) or not isinstance(dimension, int) or dimension <= 0:
-                  raise ValueError("Invalid shape")
-            new_size *= dimension
-
-        if new_size != self.size:
+        if infer_index is not None:
+            if self.size % known_product != 0:
+                raise ValueError("Cannot reshape tensor: size mismatch")
+            inferred = self.size // known_product
+            new_shape = (
+                new_shape[:infer_index] + (inferred,) + new_shape[infer_index + 1 :]
+            )
+        elif known_product != self.size:
             raise ValueError("Cannot reshape tensor: size mismatch")
 
-        result = Tensor(self.tolist(), new_shape, requires_grad= self.requires_grad, _children = (self,), _op = "reshape")
+        requires_grad = is_grad_enabled() and self.requires_grad
+        result = Tensor(
+            self.tolist(),
+            new_shape,
+            requires_grad=requires_grad,
+            _children=(self,) if requires_grad else (),
+            _op="reshape",
+        )
 
         def _backward():
             if result.grad is None:
@@ -139,9 +290,11 @@ class Tensor:
 
         return self.reshape((self.size,))
 
-    def transpose(self):
-        from demigrad.tensor_ops import _accumulate_grad
+    @property
+    def T(self):
+        return self.transpose()
 
+    def transpose(self):
         if self.ndim != 2:
               raise ValueError("Transpose currently supports 2D tensors only ")
 
@@ -153,11 +306,12 @@ class Tensor:
               for row in range(rows):
                    result_data.append(self[row,col])
 
+        requires_grad = is_grad_enabled() and self.requires_grad
         result = Tensor(
             result_data,
             (cols, rows),
-            requires_grad=self.requires_grad,
-            _children=(self,),
+            requires_grad=requires_grad,
+            _children=(self,) if requires_grad else (),
             _op="transpose"
         )
         
@@ -209,11 +363,20 @@ class Tensor:
     def softmax(self):
         return softmax(self)
 
-    def sum(self):
-         return sum_tensor(self)
+    def sum(self, axis=None, keepdims=False):
+         return sum_tensor(self, axis=axis, keepdims=keepdims)
 
-    def mean(self):
-         return mean_tensor(self)
+    def mean(self, axis=None, keepdims=False):
+         return mean_tensor(self, axis=axis, keepdims=keepdims)
+
+    def abs(self):
+        return abs_tensor(self)
+
+    def sqrt(self):
+        return sqrt_tensor(self)
+
+    def clamp(self, min_val=None, max_val=None):
+        return clamp_tensor(self, min_val=min_val, max_val=max_val)
 
     def item(self):
          if self.size != 1:

@@ -1,6 +1,7 @@
 import random
 
 from demigrad.tensor import Tensor
+from demigrad.tensor_ops import no_grad
 
 
 def _slice_rows(tensor, indices):
@@ -124,10 +125,11 @@ def train_epoch(model, optimizer, loss_fn, x, y, batch_size=None, shuffle=True):
 
 
 def evaluate(model, loss_fn, x, y, include_accuracy=False):
-    """Evaluate a model without updating parameters."""
+    """Evaluate a model without tracking gradients or updating parameters."""
     model.eval()
-    predictions = model(x)
-    loss = loss_fn(predictions, y).item()
+    with no_grad():
+        predictions = model(x)
+        loss = loss_fn(predictions, y).item()
 
     metrics = {"loss": loss}
     if include_accuracy:
