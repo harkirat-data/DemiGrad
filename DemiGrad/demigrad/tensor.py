@@ -409,6 +409,10 @@ class Tensor:
             if grad.shape != self.shape:
                 raise ValueError("Gradient shape must match tensor shape")
             self.grad = grad
+        elif isinstance(grad, (int, float)) and not isinstance(grad, bool):
+            if self.size != 1:
+                raise ValueError("Scalar gradient only valid for 1-element tensors")
+            self.grad = Tensor([grad], self.shape)
         else:
             grad_values = list(grad)
             if len(grad_values) != self.size:
