@@ -67,29 +67,6 @@ def broadcast_index(output_index, input_shape):
     return tuple(input_index)
 
 
-def _unbroadcast(grad_values, output_shape, input_shape):
-    result = [0.0] * (1 if not input_shape else math.prod(input_shape))
-
-    for index in product(*[range(dimension) for dimension in output_shape]):
-        input_index = broadcast_index(index, input_shape)
-
-        position = 0
-        stride = 1
-        for i in range(len(input_shape) - 1, -1, -1):
-            position += input_index[i] * stride
-            stride *= input_shape[i]
-
-        output_position = 0
-        stride = 1
-        for i in range(len(output_shape) - 1, -1, -1):
-            output_position += index[i] * stride
-            stride *= output_shape[i]
-
-        result[position] += grad_values[output_position]
-
-    return result
-
-
 def _elementwise(a, b, operation, grad_a, grad_b):
 
     from demigrad.tensor import Tensor
@@ -688,6 +665,13 @@ def pow_tensor(a, power):
         raise TypeError("Power must be an int or float")
 
     values = a.tolist()
+    is_fractional = isinstance(power, float) and not power.is_integer()
+    for x in values:
+        if x < 0 and is_fractional:
+            raise ValueError("Cannot raise negative values to a fractional power")
+        if x == 0 and power < 0:
+            raise ZeroDivisionError("Cannot raise zero to a negative power")
+
     output = [x ** power for x in values]
 
     requires_grad = is_grad_enabled() and a.requires_grad
@@ -710,7 +694,7 @@ def pow_tensor(a, power):
                 gradients = list(upstream)
             else:
                 gradients = [
-                    g * power * (x ** (power - 1))
+                    0.0 if (x == 0 and power < 1) else g * power * (x ** (power - 1))
                     for x, g in zip(values, upstream)
                 ]
             _accumulate_grad(a, gradients)

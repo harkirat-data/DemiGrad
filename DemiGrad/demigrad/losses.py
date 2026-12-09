@@ -33,7 +33,7 @@ def bce_loss(predictions, targets, eps=1e-12):
     total_loss = 0.0
 
     for p, y in zip(pred_values, target_values):
-        if p < 0.0 or p > 1.0:
+        if not (0.0 <= p <= 1.0):
             raise ValueError("BCE predictions must be probabilities between 0 and 1")
         p_safe = min(max(p, eps), 1.0 - eps)
         clamped_preds.append(p_safe)
@@ -177,11 +177,16 @@ def cross_entropy_loss(logits, targets):
         upstream = result.grad.item()
 
         if logits.requires_grad:
-            flat_targets = [val for row in target_rows for val in row]
-            gradients = [
-                upstream * ((prob - target) / rows)
-                for prob, target in zip(probs_all, flat_targets)
-            ]
+            gradients = []
+            for row in range(rows):
+                start = row * num_classes
+                row_probs = probs_all[start : start + num_classes]
+                row_target = target_rows[row]
+                row_target_sum = sum(row_target)
+                gradients.extend(
+                    upstream * ((row_target_sum * prob - target) / rows)
+                    for prob, target in zip(row_probs, row_target)
+                )
             _accumulate_grad(logits, gradients)
 
     result._backward = _backward

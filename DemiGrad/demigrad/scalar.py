@@ -102,13 +102,23 @@ class Scalar:
 
     def __pow__(self, power):
 
-        if not isinstance(power, (int, float)):
+        if isinstance(power, bool) or not isinstance(power, (int, float)):
             raise TypeError("Power must be an int or float")
+        if self.data < 0 and isinstance(power, float) and not power.is_integer():
+            raise ValueError("Cannot raise negative values to a fractional power")
+        if self.data == 0 and power < 0:
+            raise ZeroDivisionError("Cannot raise zero to a negative power")
 
         result = Scalar(self.data ** power, (self,), f"**{power}")
 
         def _backward():
-            self.grad += (power * (self.data ** (power - 1))) * result.grad
+            if self.data == 0 and power < 1:
+                local = 0.0
+            elif power == 0:
+                local = 0.0
+            else:
+                local = power * (self.data ** (power - 1))
+            self.grad += local * result.grad
 
         result._backward = _backward
         return result 

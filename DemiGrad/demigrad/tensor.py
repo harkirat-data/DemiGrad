@@ -35,22 +35,12 @@ def _scalar_to_tensor(value, shape):
 
 def zeros(shape, requires_grad=False):
     """Create a Tensor filled with 0.0."""
-    size = 1
-    for dim in shape:
-        if isinstance(dim, bool) or not isinstance(dim, int) or dim <= 0:
-            raise ValueError("Dimensions must be positive integers")
-        size *= dim
-    return Tensor([0.0] * size, shape, requires_grad=requires_grad)
+    return full(shape, 0.0, requires_grad=requires_grad)
 
 
 def ones(shape, requires_grad=False):
     """Create a Tensor filled with 1.0."""
-    size = 1
-    for dim in shape:
-        if isinstance(dim, bool) or not isinstance(dim, int) or dim <= 0:
-            raise ValueError("Dimensions must be positive integers")
-        size *= dim
-    return Tensor([1.0] * size, shape, requires_grad=requires_grad)
+    return full(shape, 1.0, requires_grad=requires_grad)
 
 
 def full(shape, value, requires_grad=False):
@@ -408,7 +398,7 @@ class Tensor:
         elif isinstance(grad, Tensor):
             if grad.shape != self.shape:
                 raise ValueError("Gradient shape must match tensor shape")
-            self.grad = grad
+            self.grad = Tensor(grad.tolist(), grad.shape)
         elif isinstance(grad, (int, float)) and not isinstance(grad, bool):
             if self.size != 1:
                 raise ValueError("Scalar gradient only valid for 1-element tensors")
