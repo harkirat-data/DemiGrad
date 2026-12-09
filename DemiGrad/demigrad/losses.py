@@ -191,6 +191,7 @@ class MSELoss(Module):
 
 class BCELoss(Module):
     def __init__(self, eps=1e-12):
+        super().__init__()
         self.eps = eps
 
     def forward(self, predictions, targets):

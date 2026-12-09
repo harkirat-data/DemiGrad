@@ -10,6 +10,30 @@ class Parameter(Tensor):
 
 
 class Module:
+    def __init__(self):
+        self.training = True
+
+    def train(self, mode=True):
+        self.training = mode
+
+        def set_mode(item):
+            if isinstance(item, Module):
+                item.train(mode)
+            elif isinstance(item, (list, tuple)):
+                for sub_item in item:
+                    set_mode(sub_item)
+            elif isinstance(item, dict):
+                for sub_item in item.values():
+                    set_mode(sub_item)
+
+        for value in self.__dict__.values():
+            set_mode(value)
+
+        return self
+
+    def eval(self):
+        return self.train(False)
+
     def parameters(self):
         params = []
         seen = set()
@@ -49,6 +73,7 @@ class Module:
 
 class Linear(Module):
     def __init__(self, in_features, out_features):
+        super().__init__()
         if in_features <= 0 or out_features <= 0:
             raise ValueError("Feature dimensions must be positive")
 
@@ -74,6 +99,7 @@ class Linear(Module):
 
 class Sequential(Module):
     def __init__(self, *layers):
+        super().__init__()
         if len(layers) == 1 and isinstance(layers[0], (list, tuple)):
             layers = layers[0]
         self.layers = list(layers)
