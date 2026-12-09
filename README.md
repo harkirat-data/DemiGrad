@@ -1,6 +1,6 @@
 # DemiGrad
 
-**A lightweight deep learning framework built from scratch in pure Python** — implementing strided tensor storage, multi-dimensional broadcasting, reverse-mode automatic differentiation, neural network layers, loss functions, optimizers, training loops, and numerical gradient verification without PyTorch or TensorFlow.
+**A lightweight deep learning framework built from scratch in pure Python**- implementing strided tensor storage, multi-dimensional broadcasting, reverse-mode automatic differentiation, neural network layers, loss functions, optimizers, training loops, and numerical gradient verification without PyTorch or TensorFlow.
 
 ![Python](https://img.shields.io/badge/Python-3.11-blue)
 ![Tests](https://img.shields.io/badge/Tests-150%20Passed-brightgreen)

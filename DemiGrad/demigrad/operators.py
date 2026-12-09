@@ -1,4 +1,4 @@
-"""Mathematical operators for DemiGrad."""
+"""Mathematical operators for demigrad."""
 
 def add(a: float, b: float ) -> float:
     return a + b
