@@ -26,27 +26,27 @@ DemiGrad is organized into clean, educational layers where each layer builds dir
 
 ```mermaid
 flowchart TB
-    subgraph L4["Training & Experiments Layer"]
-        TR["training.py<br/>iter_batches · train_step · train · evaluate · accuracy"]
-        EX["examples/<br/>linear_regression · xor_nn · digits_classification"]
-        VZ["experiments/visualize.py<br/>Matplotlib Loss & Fit Plots"]
+    subgraph L4["Training and Experiments Layer"]
+        TR["training.py - iter_batches, train_step, train, evaluate, accuracy"]
+        EX["examples/ - linear_regression, xor_nn, digits_classification"]
+        VZ["experiments/visualize.py - Matplotlib loss and fit plots"]
     end
 
     subgraph L3["Neural Network API"]
-        MD["modules.py<br/>Parameter · Module · Linear · Sequential · ReLU · Sigmoid · Tanh"]
-        LS["losses.py<br/>MSELoss · BCELoss · CrossEntropyLoss"]
-        OP["optimizers.py<br/>SGD · Momentum · Adam · StepLR"]
+        MD["modules.py - Parameter, Module, Linear, Sequential, ReLU, Sigmoid, Tanh"]
+        LS["losses.py - MSELoss, BCELoss, CrossEntropyLoss"]
+        OP["optimizers.py - SGD, Momentum, Adam, StepLR"]
     end
 
-    subgraph L2["Tensor & Autograd Engine"]
-        TN["tensor.py<br/>Tensor · slicing · reshape · transpose · backward · zero_grad"]
-        TO["tensor_ops.py<br/>broadcasting · elementwise · matmul · activations · reductions · no_grad"]
-        GC["grad_check.py<br/>numerical_gradient · check_gradients"]
+    subgraph L2["Tensor and Autograd Engine"]
+        TN["tensor.py - Tensor, slicing, reshape, transpose, backward, zero_grad"]
+        TO["tensor_ops.py - broadcasting, matmul, activations, reductions, no_grad"]
+        GC["grad_check.py - numerical_gradient, check_gradients"]
     end
 
-    subgraph L1["Storage & Scalar Foundations"]
-        TD["tensor_data.py<br/>Flat _storage · strides · index_to_position"]
-        SC["scalar.py & operators.py<br/>Scalar autograd engine & math primitives"]
+    subgraph L1["Storage and Scalar Foundations"]
+        TD["tensor_data.py - flat storage, strides, index_to_position"]
+        SC["scalar.py and operators.py - scalar autograd engine and math ops"]
     end
 
     L4 --> L3
@@ -70,33 +70,33 @@ flowchart LR
     A --> ACT["activation (Tanh / ReLU)"]
     ACT --> LOSS["Loss (MSE / BCE / CE)"]
 
-    LOSS -. "1. seed grad = 1.0" .-> ACT
-    ACT -. "2. local chain rule" .-> A
-    A -. "3. unbroadcast to b" .-> B
-    A -. "3. upstream grad" .-> M
-    M -. "4. dL/dW = x^T @ G" .-> W
-    M -. "4. dL/dx = G @ W^T" .-> X
+    LOSS -.->|"1. seed grad = 1.0"| ACT
+    ACT -.->|"2. local chain rule"| A
+    A -.->|"3. unbroadcast to b"| B
+    A -.->|"3. upstream grad"| M
+    M -.->|"4. dL/dW = x^T @ G"| W
+    M -.->|"4. dL/dx = G @ W^T"| X
 ```
 
 ### Training Step Lifecycle
 
 ```mermaid
 sequenceDiagram
-    participant Loop as train_epoch()
-    participant Opt as Optimizer (SGD / Adam)
-    participant Mod as Sequential / Module
-    participant Loss as Loss Function
+    participant Trainer as train_epoch
+    participant Optim as Optimizer
+    participant Model as Sequential
+    participant LossFn as Loss Function
     participant Graph as Autograd Engine
 
-    Loop->>Mod: model.train()
-    Loop->>Opt: optimizer.zero_grad()
-    Loop->>Mod: predictions = model(x_batch)
-    Mod-->>Loss: forward tensor output
-    Loss-->>Graph: scalar loss = loss_fn(predictions, y_batch)
-    Loop->>Graph: loss.backward()
-    Graph-->>Mod: accumulates gradients into param.grad
-    Loop->>Opt: optimizer.step()
-    Opt-->>Mod: updates param._tensor_data._storage in place
+    Trainer->>Model: model.train()
+    Trainer->>Optim: optimizer.zero_grad()
+    Trainer->>Model: predictions = model(x_batch)
+    Model-->>LossFn: forward tensor output
+    LossFn-->>Graph: loss = loss_fn(predictions, y_batch)
+    Trainer->>Graph: loss.backward()
+    Graph-->>Model: accumulate gradients into param.grad
+    Trainer->>Optim: optimizer.step()
+    Optim-->>Model: update parameter storage in place
 ```
 
 ---
